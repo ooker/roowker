@@ -1,0 +1,403 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import {
+  Bluetooth,
+  BluetoothConnected,
+  Cpu,
+  Gauge,
+  Minus,
+  Play,
+  Plus,
+  Trophy,
+  Users,
+  AlertCircle,
+} from 'lucide-vue-next'
+import { useFtmsRower } from '../composables/useFtmsRower'
+import { WORKOUT_PRESETS, useWorkoutStore } from '../stores/workoutStore'
+import { formatDistance, formatDuration, formatPace } from '../utils/formatters'
+
+const rower = useFtmsRower()
+const store = useWorkoutStore()
+
+const showCustom = ref(false)
+const customType = ref<'distance' | 'time'>('distance')
+const customDistance = ref(3000)
+const customMinutes = ref(20)
+
+// Manual fallback pace inputs (min:sec per 500m)
+const manualPaceMins = computed({
+  get: () => Math.floor(store.manualTargetPaceSec / 60),
+  set: (m: number) => {
+    const secs = store.manualTargetPaceSec % 60
+    store.manualTargetPaceSec = Math.max(60, Math.min(359, m * 60 + secs))
+  },
+})
+const manualPaceSecs = computed({
+  get: () => store.manualTargetPaceSec % 60,
+  set: (s: number) => {
+    const mins = Math.floor(store.manualTargetPaceSec / 60)
+    store.manualTargetPaceSec = Math.max(60, Math.min(359, mins * 60 + Math.max(0, Math.min(59, s))))
+  },
+})
+
+// Auto-sync resistance from FTMS rower if machine reports it while in setup
+watch(
+  () => rower.telemetry.value.resistanceLevel,
+  (hwLevel) => {
+    if (store.phase === 'setup' && hwLevel !== null && hwLevel !== store.resistanceLevel) {
+      store.setResistanceLevel(hwLevel, false)
+    }
+  },
+)
+
+function applyCustom() {
+  if (customType.value === 'distance') {
+    store.setCustomTarget('distance', Math.max(100, customDistance.value))
+  } else {
+    store.setCustomTarget('time', Math.max(60, customMinutes.value * 60))
+  }
+}
+
+function handleStartReady() {
+  void store.armWorkout()
+}
+</script>
+
+<template>
+  <div class="mx-auto max-w-2xl space-y-5 pb-10">
+    <!-- Connection Card -->
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div
+            class="flex h-10 w-10 items-center justify-center rounded-xl"
+            :class="
+              rower.isConnected.value
+                ? 'bg-emerald-500/15 text-emerald-400'
+                : 'bg-slate-800 text-slate-400'
+            "
+          >
+            <BluetoothConnected v-if="rower.connectionState.value === 'connected'" class="h-5 w-5" />
+            <Cpu v-else-if="rower.isSimulating.value" class="h-5 w-5 text-cyan-400" />
+            <Bluetooth v-else class="h-5 w-5" />
+          </div>
+          <div>
+            <div class="text-sm font-semibold text-white">
+              {{ rower.deviceName.value || 'ZenRow 30 Rower' }}
+            </div>
+            <div class="text-xs text-slate-400">
+              <span v-if="rower.connectionState.value === 'connected'" class="text-emerald-400">
+                Connected via Web Bluetooth FTMS
+              </span>
+              <span v-else-if="rower.isSimulating.value" class="text-cyan-300">
+                Simulator Mode active ({{ rower.telemetry.value.strokeRate.toFixed(0) }} spm ·
+                {{ formatPace(rower.telemetry.value.instantPaceSec500m) }}/500m)
+              </span>
+              <span v-else-if="rower.connectionState.value === 'connecting'" class="text-amber-300">
+                Connecting...
+              </span>
+              <span v-else>
+                Not connected — pair in browser (not Android OS Bluetooth settings)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            v-if="!rower.isConnected.value"
+            class="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 active:scale-95"
+            @click="rower.connectBluetooth()"
+          >
+            <Bluetooth class="h-4 w-4" />
+            Connect BLE
+          </button>
+
+          <button
+            v-if="!rower.isSimulating.value"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-700 active:scale-95"
+            @click="rower.startSimulator(store.resistanceLevel)"
+          >
+            <Cpu class="h-4 w-4 text-cyan-400" />
+            Simulator
+          </button>
+
+          <button
+            v-if="rower.isConnected.value"
+            class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20"
+            @click="rower.disconnect()"
+          >
+            Disconnect
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="rower.lastError.value"
+        class="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+      >
+        <AlertCircle class="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+        <span>{{ rower.lastError.value }}</span>
+      </div>
+    </section>
+
+    <!-- Workout Preset Selection -->
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Workout Target</h2>
+        <button
+          class="text-xs font-medium transition"
+          :class="showCustom ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'"
+          @click="showCustom = !showCustom"
+        >
+          {{ showCustom ? 'Hide Custom' : '+ Custom Target' }}
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <button
+          v-for="preset in WORKOUT_PRESETS"
+          :key="preset.id"
+          class="rounded-xl border px-3 py-2.5 text-sm font-semibold transition active:scale-95"
+          :class="
+            store.selectedPresetId === preset.id
+              ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.18)]'
+              : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
+          "
+          @click="
+            showCustom = false;
+            store.selectPreset(preset)
+          "
+        >
+          {{ preset.label }}
+        </button>
+      </div>
+
+      <!-- Custom Distance / Time Panel -->
+      <div
+        v-if="showCustom"
+        class="rounded-xl border border-slate-800 bg-slate-950/80 p-3 flex flex-wrap items-end gap-3"
+      >
+        <div class="flex rounded-lg bg-slate-900 p-1 text-xs">
+          <button
+            class="rounded-md px-2.5 py-1 font-medium"
+            :class="customType === 'distance' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'"
+            @click="customType = 'distance'"
+          >
+            Distance (m)
+          </button>
+          <button
+            class="rounded-md px-2.5 py-1 font-medium"
+            :class="customType === 'time' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'"
+            @click="customType = 'time'"
+          >
+            Time (min)
+          </button>
+        </div>
+
+        <label v-if="customType === 'distance'" class="flex-1 min-w-28">
+          <span class="block text-[11px] text-slate-400 mb-1">Meters</span>
+          <input
+            v-model.number="customDistance"
+            type="number"
+            min="100"
+            max="42195"
+            step="100"
+            class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white tabular-nums"
+          />
+        </label>
+        <label v-else class="flex-1 min-w-28">
+          <span class="block text-[11px] text-slate-400 mb-1">Minutes</span>
+          <input
+            v-model.number="customMinutes"
+            type="number"
+            min="1"
+            max="180"
+            step="1"
+            class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white tabular-nums"
+          />
+        </label>
+
+        <button
+          class="rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+          @click="applyCustom"
+        >
+          Apply
+        </button>
+      </div>
+    </section>
+
+    <!-- Resistance Level (1-32) -->
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <Gauge class="h-4 w-4 text-cyan-400" />
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            ZenRow Resistance Level
+          </h2>
+        </div>
+        <span
+          v-if="rower.telemetry.value.resistanceLevel !== null"
+          class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
+        >
+          FTMS Synced
+        </span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button
+          class="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 active:scale-95"
+          @click="store.setResistanceLevel(store.resistanceLevel - 1, true)"
+        >
+          <Minus class="h-4 w-4" />
+        </button>
+
+        <div class="flex-1 space-y-1">
+          <input
+            :value="store.resistanceLevel"
+            type="range"
+            min="1"
+            max="32"
+            step="1"
+            class="w-full accent-cyan-400"
+            @input="
+              store.setResistanceLevel(Number(($event.target as HTMLInputElement).value), true)
+            "
+          />
+          <div class="flex justify-between text-[10px] text-slate-500 tabular-nums">
+            <span>1 (Light)</span>
+            <span>16 (Mid)</span>
+            <span>32 (Max)</span>
+          </div>
+        </div>
+
+        <button
+          class="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800 active:scale-95"
+          @click="store.setResistanceLevel(store.resistanceLevel + 1, true)"
+        >
+          <Plus class="h-4 w-4" />
+        </button>
+
+        <div
+          class="flex h-11 w-14 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/10 text-xl font-bold text-cyan-300 tabular-nums"
+        >
+          {{ store.resistanceLevel }}
+        </div>
+      </div>
+    </section>
+
+    <!-- Ghost Preview Card -->
+    <section
+      v-if="store.targetType !== 'free'"
+      class="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Loaded Ghosts (Level {{ store.resistanceLevel }})
+        </h2>
+
+        <!-- Dot 3 Mode Toggle -->
+        <div
+          v-if="store.qualifyingSessions.length > 0"
+          class="flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-[11px]"
+        >
+          <button
+            class="rounded-md px-2.5 py-1 font-medium transition"
+            :class="
+              store.secondaryGhostMode === 'average'
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'text-slate-400 hover:text-slate-200'
+            "
+            @click="store.secondaryGhostMode = 'average'"
+          >
+            Dot 3: Average
+          </button>
+          <button
+            class="rounded-md px-2.5 py-1 font-medium transition"
+            :class="
+              store.secondaryGhostMode === 'last'
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'text-slate-400 hover:text-slate-200'
+            "
+            @click="store.secondaryGhostMode = 'last'"
+          >
+            Dot 3: Last Row
+          </button>
+        </div>
+      </div>
+
+      <!-- Existing History Preview -->
+      <div v-if="store.qualifyingSessions.length > 0" class="grid grid-cols-2 gap-3">
+        <div class="rounded-xl border border-yellow-500/25 bg-yellow-500/5 p-3">
+          <div class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-yellow-300">
+            <Trophy class="h-3.5 w-3.5" />
+            Personal Best (PR)
+          </div>
+          <div class="text-lg font-bold text-white tabular-nums">
+            {{
+              store.targetType === 'distance'
+                ? formatDuration(store.prGhost?.totalTimeSec, true)
+                : formatDistance(store.prGhost?.totalDistanceMeters)
+            }}
+          </div>
+          <div class="text-xs text-slate-400 tabular-nums">
+            {{ formatPace(store.prGhost?.avgPaceSec500m) }} / 500m
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3">
+          <div class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+            <Users class="h-3.5 w-3.5" />
+            {{ store.secondaryGhost?.label || 'Average' }}
+          </div>
+          <div class="text-lg font-bold text-white tabular-nums">
+            {{
+              store.targetType === 'distance'
+                ? formatDuration(store.secondaryGhost?.totalTimeSec, true)
+                : formatDistance(store.secondaryGhost?.totalDistanceMeters)
+            }}
+          </div>
+          <div class="text-xs text-slate-400 tabular-nums">
+            {{ formatPace(store.secondaryGhost?.avgPaceSec500m) }} / 500m
+          </div>
+        </div>
+      </div>
+
+      <!-- First-Run Fallback -->
+      <div v-else class="rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-3.5 space-y-2.5">
+        <p class="text-xs text-slate-300">
+          No completed rows yet for this preset at <strong class="text-cyan-300">Level {{ store.resistanceLevel }}</strong>.
+          Set a manual target 500m split to pace against (your PR dot unlocks after your first completed row):
+        </p>
+        <div class="flex items-center gap-2 text-sm tabular-nums">
+          <span class="text-xs text-slate-400">Target Split:</span>
+          <input
+            v-model.number="manualPaceMins"
+            type="number"
+            min="1"
+            max="5"
+            class="w-14 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-center text-white"
+          />
+          <span class="text-slate-400">:</span>
+          <input
+            v-model.number="manualPaceSecs"
+            type="number"
+            min="0"
+            max="59"
+            class="w-14 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-center text-white"
+          />
+          <span class="text-xs text-slate-400">/ 500m</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary CTA -->
+    <button
+      class="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 py-4 text-base font-extrabold tracking-wide text-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.3)] transition hover:brightness-110 active:scale-[0.99]"
+      @click="handleStartReady"
+    >
+      <Play class="h-5 w-5 fill-slate-950" />
+      {{ rower.isConnected.value ? 'Ready — Pull to Start' : 'Ready (Connect or Simulate)' }}
+    </button>
+  </div>
+</template>

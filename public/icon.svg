@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#090d16"/>
+  <rect x="48" y="244" width="416" height="24" rx="12" fill="#1e293b"/>
+  <rect x="48" y="244" width="320" height="24" rx="12" fill="url(#trackGrad)" opacity="0.35"/>
+  <circle cx="176" cy="256" r="24" fill="#f59e0b" opacity="0.9"/>
+  <circle cx="292" cy="256" r="28" fill="#facc15"/>
+  <circle cx="368" cy="256" r="38" fill="#22d3ee"/>
+  <circle cx="368" cy="256" r="52" fill="none" stroke="#22d3ee" stroke-width="6" opacity="0.35"/>
+  <defs>
+    <linearGradient id="trackGrad" x1="48" y1="256" x2="368" y2="256" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f59e0b"/>
+      <stop offset="0.6" stop-color="#facc15"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+</svg>
