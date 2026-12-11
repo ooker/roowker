@@ -10,7 +10,8 @@
 * **PWA Support:** `vite-plugin-pwa` (standalone home-screen installation on Android Chrome, offline caching, and **Screen Wake Lock API** with automatic re-acquisition on `visibilitychange` while a workout is active)
 * **Audio Feedback:** Browser-native **Web Audio API** (zero external audio dependencies) for lightweight, toggleable race cues
 * **Hardware Interface:** Browser-native `navigator.bluetooth` (Web Bluetooth GATT)
-* **Deployment / Testing Note:** Web Bluetooth requires a secure context (`localhost` or **HTTPS**). For live Android testing next to the rower, deploy early to an HTTPS host (e.g., GitHub Pages, Cloudflare Pages, or Tailscale HTTPS).
+* **Deployment / Testing Note:** Web Bluetooth requires a secure context (`localhost` or **HTTPS**). For live Android testing next to the rower, deploy early to an HTTPS host (e.g., GitHub Pages, Cloudflare Pages, or Tailscale HTTPS). 
+   * Github Pages needs to be enabled manually before first push in the repo settings.
 
 ---
 
