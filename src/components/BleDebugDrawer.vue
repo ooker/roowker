@@ -15,7 +15,10 @@ const {
   connectionState,
   deviceName,
   resistanceRange,
+  hasControlPoint,
+  featureSupportsResistanceTarget,
   packetLog,
+  controlPointLog,
   isSimulating,
   simulatorSplitPackets,
   simulatorIntensity,
@@ -84,11 +87,23 @@ const activeFlagLabels = computed(() => {
         </div>
 
         <div class="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
-          <!-- 0x2AD6 Resistance Range -->
-          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div class="mb-1 flex items-center gap-1.5 font-semibold text-slate-300">
-              <Radio class="h-3.5 w-3.5 text-cyan-400" />
-              0x2AD6 Supported Resistance Range
+          <!-- 0x2AD6 Resistance Range & 0x2AD9 Control Point -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5 font-semibold text-slate-300">
+                <Radio class="h-3.5 w-3.5 text-cyan-400" />
+                0x2AD6 Range &amp; 0x2AD9 Control
+              </div>
+              <span
+                class="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                :class="
+                  hasControlPoint
+                    ? 'bg-emerald-500/15 text-emerald-300'
+                    : 'bg-slate-800 text-slate-500'
+                "
+              >
+                {{ hasControlPoint ? '0x2AD9 Ready' : 'No 0x2AD9' }}
+              </span>
             </div>
             <div v-if="resistanceRange" class="grid grid-cols-4 gap-2 text-slate-300 tabular-nums">
               <div>
@@ -105,8 +120,41 @@ const activeFlagLabels = computed(() => {
               </div>
             </div>
             <p v-else class="text-slate-500">
-              Not reported by device (defaulting to 1–32 integer range).
+              0x2AD6 not reported (defaulting to 1–32).
             </p>
+            <p v-if="featureSupportsResistanceTarget !== null" class="text-[11px] text-slate-400">
+              0x2ACC Resistance Target Setting:
+              <strong :class="featureSupportsResistanceTarget ? 'text-emerald-300' : 'text-amber-300'">
+                {{ featureSupportsResistanceTarget ? 'Supported' : 'Not advertised' }}
+              </strong>
+            </p>
+          </div>
+
+          <!-- 0x2AD9 Control Point TX/RX Log -->
+          <div v-if="controlPointLog.length > 0" class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-1.5">
+            <div class="font-semibold text-slate-300">0x2AD9 Control Point Log</div>
+            <div class="max-h-36 space-y-1 overflow-y-auto font-mono text-[11px]">
+              <div
+                v-for="(cp, idx) in controlPointLog"
+                :key="`${cp.timestamp}-${idx}`"
+                class="flex items-start justify-between gap-2 rounded bg-slate-950/80 px-2 py-1"
+              >
+                <span
+                  class="shrink-0 font-bold uppercase"
+                  :class="
+                    cp.direction === 'tx'
+                      ? 'text-cyan-400'
+                      : cp.direction === 'rx'
+                        ? 'text-emerald-400'
+                        : 'text-slate-400'
+                  "
+                >
+                  {{ cp.direction }}
+                </span>
+                <span class="flex-1 text-slate-200">{{ cp.note }}</span>
+                <span class="shrink-0 text-slate-500">{{ cp.hex }}</span>
+              </div>
+            </div>
           </div>
 
           <!-- Simulator Controls -->

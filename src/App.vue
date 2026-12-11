@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Activity, Bug, History, Waves } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { Activity, Bug, History, Maximize2, Minimize2, Waves } from 'lucide-vue-next'
 import SetupView from './components/SetupView.vue'
 import ActiveRowView from './components/ActiveRowView.vue'
 import SummaryView from './components/SummaryView.vue'
 import HistoryView from './components/HistoryView.vue'
 import BleDebugDrawer from './components/BleDebugDrawer.vue'
 import { useFtmsRower } from './composables/useFtmsRower'
+import { useFullscreenLandscape } from './composables/useFullscreenLandscape'
 import { useWorkoutStore } from './stores/workoutStore'
 
 const activeTab = ref<'row' | 'history'>('row')
@@ -14,17 +15,27 @@ const debugOpen = ref(false)
 
 const rower = useFtmsRower()
 const store = useWorkoutStore()
+const fullscreen = useFullscreenLandscape()
+
+const isActiveWorkout = computed(
+  () => store.phase === 'armed' || store.phase === 'rowing' || store.phase === 'paused',
+)
 
 onMounted(() => {
   void store.refreshGhosts()
   void store.refreshAllSessions()
+  // Best-effort landscape orientation lock if already running as installed fullscreen PWA
+  void fullscreen.lockLandscape()
 })
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#090d16] text-slate-100">
-    <!-- Top App Header -->
-    <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md">
+  <div class="min-h-[100dvh] bg-[#090d16] text-slate-100">
+    <!-- Top App Header (hidden during active rowing to maximize landscape screen height) -->
+    <header
+      v-if="!isActiveWorkout"
+      class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md"
+    >
       <div class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5">
         <!-- Brand -->
         <div class="flex items-center gap-2">
@@ -37,11 +48,8 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Tabs (hidden during active rowing to prevent accidental taps) -->
-        <nav
-          v-if="store.phase === 'setup' || store.phase === 'summary'"
-          class="flex rounded-xl border border-slate-800 bg-slate-900 p-0.5 text-xs"
-        >
+        <!-- Tabs -->
+        <nav class="flex rounded-xl border border-slate-800 bg-slate-900 p-0.5 text-xs">
           <button
             class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition"
             :class="
@@ -68,7 +76,7 @@ onMounted(() => {
           </button>
         </nav>
 
-        <!-- BLE Status + Debug Inspector Button -->
+        <!-- BLE Status + Fullscreen + Debug Inspector -->
         <div class="flex items-center gap-2">
           <span
             class="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium sm:inline-flex"
@@ -100,6 +108,16 @@ onMounted(() => {
           </span>
 
           <button
+            v-if="fullscreen.isSupported"
+            class="inline-flex items-center rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-400 transition hover:border-slate-700 hover:text-cyan-300"
+            :title="fullscreen.isFullscreen.value ? 'Exit fullscreen' : 'Fullscreen landscape'"
+            @click="fullscreen.toggleFullscreen()"
+          >
+            <Minimize2 v-if="fullscreen.isFullscreen.value" class="h-4 w-4 text-cyan-400" />
+            <Maximize2 v-else class="h-4 w-4" />
+          </button>
+
+          <button
             class="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-400 transition hover:border-slate-700 hover:text-cyan-300"
             title="BLE FTMS Packet Inspector"
             @click="debugOpen = true"
@@ -111,9 +129,9 @@ onMounted(() => {
     </header>
 
     <!-- Main View Content -->
-    <main class="px-4 pt-4">
-      <template v-if="store.phase === 'armed' || store.phase === 'rowing' || store.phase === 'paused'">
-        <ActiveRowView />
+    <main :class="isActiveWorkout ? 'px-3 landscape:px-4' : 'px-4 pt-4'">
+      <template v-if="isActiveWorkout">
+        <ActiveRowView @open-debug="debugOpen = true" />
       </template>
       <template v-else-if="activeTab === 'history'">
         <HistoryView />

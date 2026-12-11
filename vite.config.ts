@@ -17,8 +17,8 @@ export default defineConfig({
         description: '3-Dot Ghost Pacer PWA for FTMS Bluetooth rowing machines',
         theme_color: '#090d16',
         background_color: '#090d16',
-        display: 'standalone',
-        orientation: 'any',
+        display: 'fullscreen',
+        orientation: 'landscape',
         start_url: './',
         icons: [
           {

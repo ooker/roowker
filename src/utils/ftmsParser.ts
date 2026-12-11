@@ -1,9 +1,18 @@
 import type { FtmsRowerPacket, ResistanceRange } from '../types/workout'
 
 export const FTMS_SERVICE_UUID = 0x1826
+export const FTMS_FEATURE_CHAR_UUID = 0x2acc
 export const ROWER_DATA_CHAR_UUID = 0x2ad1
 export const SUPPORTED_RESISTANCE_RANGE_UUID = 0x2ad6
 export const FTMS_CONTROL_POINT_UUID = 0x2ad9
+
+export const FTMS_RESULT_LABELS: Record<number, string> = {
+  0x01: 'Success',
+  0x02: 'OpCode Not Supported',
+  0x03: 'Invalid Parameter',
+  0x04: 'Operation Failed',
+  0x05: 'Control Not Permitted',
+}
 
 export const ROWER_FLAG = {
   MORE_DATA: 0x0001,

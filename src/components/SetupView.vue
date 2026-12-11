@@ -13,11 +13,13 @@ import {
   AlertCircle,
 } from 'lucide-vue-next'
 import { useFtmsRower } from '../composables/useFtmsRower'
+import { useFullscreenLandscape } from '../composables/useFullscreenLandscape'
 import { WORKOUT_PRESETS, useWorkoutStore } from '../stores/workoutStore'
 import { formatDistance, formatDuration, formatPace } from '../utils/formatters'
 
 const rower = useFtmsRower()
 const store = useWorkoutStore()
+const fullscreen = useFullscreenLandscape()
 
 const showCustom = ref(false)
 const customType = ref<'distance' | 'time'>('distance')
@@ -40,15 +42,26 @@ const manualPaceSecs = computed({
   },
 })
 
-// Auto-sync resistance from FTMS rower if machine reports it while in setup
+// Follow physical dial changes on the rower WITHOUT overwriting app-chosen level on connect or after app write
 watch(
   () => rower.telemetry.value.resistanceLevel,
-  (hwLevel) => {
-    if (store.phase === 'setup' && hwLevel !== null && hwLevel !== store.resistanceLevel) {
+  (hwLevel, prevHwLevel) => {
+    if (store.phase !== 'setup' || hwLevel === null) return
+    if (prevHwLevel === null || prevHwLevel === undefined || hwLevel === prevHwLevel) return
+    if (Date.now() - rower.lastResistanceWriteAt.value < 2500) return
+    if (hwLevel !== store.resistanceLevel) {
       store.setResistanceLevel(hwLevel, false)
     }
   },
 )
+
+async function handleConnectBluetooth() {
+  const ok = await rower.connectBluetooth()
+  if (ok && rower.canWriteResistance.value) {
+    // Push the user's selected resistance level right away
+    void rower.setResistance(store.resistanceLevel, { sendStart: true })
+  }
+}
 
 function applyCustom() {
   if (customType.value === 'distance') {
@@ -59,6 +72,7 @@ function applyCustom() {
 }
 
 function handleStartReady() {
+  void fullscreen.enterFullscreenAndLandscape()
   void store.armWorkout()
 }
 </script>
@@ -107,7 +121,7 @@ function handleStartReady() {
           <button
             v-if="!rower.isConnected.value"
             class="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 active:scale-95"
-            @click="rower.connectBluetooth()"
+            @click="handleConnectBluetooth"
           >
             <Bluetooth class="h-4 w-4" />
             Connect BLE
@@ -236,12 +250,30 @@ function handleStartReady() {
             ZenRow Resistance Level
           </h2>
         </div>
-        <span
-          v-if="rower.telemetry.value.resistanceLevel !== null"
-          class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
-        >
-          FTMS Synced
-        </span>
+        <div class="flex items-center gap-2">
+          <span
+            v-if="rower.telemetry.value.resistanceLevel !== null"
+            class="rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums"
+            :class="
+              rower.telemetry.value.resistanceLevel === store.resistanceLevel
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'bg-amber-500/15 text-amber-300'
+            "
+          >
+            Rower: Lvl {{ rower.telemetry.value.resistanceLevel }}
+          </span>
+          <button
+            v-if="
+              rower.canWriteResistance.value &&
+              rower.telemetry.value.resistanceLevel !== null &&
+              rower.telemetry.value.resistanceLevel !== store.resistanceLevel
+            "
+            class="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+            @click="rower.setResistance(store.resistanceLevel, { sendStart: true })"
+          >
+            Send Lvl {{ store.resistanceLevel }}
+          </button>
+        </div>
       </div>
 
       <div class="flex items-center gap-3">

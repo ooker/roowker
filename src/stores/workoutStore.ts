@@ -406,10 +406,10 @@ export const useWorkoutStore = defineStore('workout', () => {
     lastRawStrokes = t.strokeCount
     sessionStrokes.value += Math.max(0, strokeDelta)
 
-    // Detect mid-row resistance change (after first 5s grace window)
+    // Detect mid-row resistance change (after first 8s grace window for motor adjustment)
     if (
       t.resistanceLevel !== null &&
-      elapsedSec.value > 5 &&
+      elapsedSec.value > 8 &&
       Math.abs(t.resistanceLevel - initialSessionResistance) >= 1
     ) {
       resistanceChanged.value = true
@@ -484,10 +484,9 @@ export const useWorkoutStore = defineStore('workout', () => {
     resetActiveState()
     stopLoops()
 
-    // Sync resistance from hardware if available
-    if (rower.telemetry.value.resistanceLevel !== null) {
-      resistanceLevel.value = rower.telemetry.value.resistanceLevel
-      await refreshGhosts()
+    // Push user's chosen resistance level to the rower via FTMS 0x2AD9
+    if (rower.canWriteResistance.value) {
+      void rower.setResistance(resistanceLevel.value, { sendStart: true })
     }
 
     initialSessionResistance = resistanceLevel.value
@@ -505,7 +504,15 @@ export const useWorkoutStore = defineStore('workout', () => {
       unsubscribeTelemetry = rower.onTelemetry(handleIncomingTelemetry)
     }
 
-    initialSessionResistance = rower.telemetry.value.resistanceLevel ?? resistanceLevel.value
+    // Keep user's chosen resistance and re-send to machine if it reset to Level 1 on start
+    initialSessionResistance = resistanceLevel.value
+    if (
+      rower.canWriteResistance.value &&
+      rower.telemetry.value.resistanceLevel !== initialSessionResistance
+    ) {
+      void rower.setResistance(initialSessionResistance, { sendStart: true })
+    }
+
     lastRawDistance = rower.telemetry.value.rawDistanceMeters
     lastRawStrokes = rower.telemetry.value.strokeCount
     lastPacketPerfMs = performance.now()

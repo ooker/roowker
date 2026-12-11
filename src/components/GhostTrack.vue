@@ -89,7 +89,7 @@ const tickLabels = computed(() => {
 </script>
 
 <template>
-  <div class="rounded-2xl border border-slate-800/90 bg-slate-900/80 p-3 sm:p-4 space-y-3">
+  <div class="rounded-2xl border border-slate-800/90 bg-slate-900/80 p-3 landscape:p-2.5 sm:p-4 space-y-2.5 landscape:space-y-1.5 sm:space-y-3">
     <!-- Top Legend + Live Gaps -->
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex items-center gap-3">
@@ -145,7 +145,7 @@ const tickLabels = computed(() => {
     </div>
 
     <!-- Part 1: Zoomed Relative Gap Lane -->
-    <div class="relative h-24 sm:h-28 overflow-hidden rounded-xl border border-slate-800 bg-slate-950/90">
+    <div class="relative h-24 landscape:h-16 md:landscape:h-24 overflow-hidden rounded-xl border border-slate-800 bg-slate-950/90">
       <!-- Subtle water/lane grid lines -->
       <div class="pointer-events-none absolute inset-0">
         <div
