@@ -24,8 +24,6 @@ const isActiveWorkout = computed(
 onMounted(() => {
   void store.refreshGhosts()
   void store.refreshAllSessions()
-  // Best-effort landscape orientation lock if already running as installed fullscreen PWA
-  void fullscreen.lockLandscape()
 })
 </script>
 
@@ -109,12 +107,22 @@ onMounted(() => {
 
           <button
             v-if="fullscreen.isSupported"
-            class="inline-flex items-center rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-400 transition hover:border-slate-700 hover:text-cyan-300"
-            :title="fullscreen.isFullscreen.value ? 'Exit fullscreen' : 'Fullscreen landscape'"
+            class="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95"
+            :class="
+              fullscreen.isFullscreen.value
+                ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-cyan-300'
+            "
+            :title="
+              fullscreen.isFullscreen.value
+                ? 'Exit fullscreen & unlock orientation'
+                : 'Switch to fullscreen landscape mode'
+            "
             @click="fullscreen.toggleFullscreen()"
           >
-            <Minimize2 v-if="fullscreen.isFullscreen.value" class="h-4 w-4 text-cyan-400" />
-            <Maximize2 v-else class="h-4 w-4" />
+            <Minimize2 v-if="fullscreen.isFullscreen.value" class="h-3.5 w-3.5 text-cyan-400" />
+            <Maximize2 v-else class="h-3.5 w-3.5" />
+            <span>{{ fullscreen.isFullscreen.value ? 'Exit Full' : 'Landscape' }}</span>
           </button>
 
           <button

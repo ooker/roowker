@@ -78,6 +78,8 @@ export const useWorkoutStore = defineStore('workout', () => {
   let lastLoggedWholeSec = -1
   let lastPacketPerfMs = 0
   let initialSessionResistance = 14
+  let baselineReportedResistance: number | null = null
+  let resistanceMismatchStartSec: number | null = null
 
   // Audio cue state flags
   let lastSplit500Index = 0
@@ -192,6 +194,9 @@ export const useWorkoutStore = defineStore('workout', () => {
   function setResistanceLevel(level: number, syncHardware = false) {
     const clamped = Math.max(1, Math.min(32, Math.round(level)))
     resistanceLevel.value = clamped
+    if (phase.value === 'rowing' && elapsedSec.value > 8 && clamped !== initialSessionResistance) {
+      resistanceChanged.value = true
+    }
     if (syncHardware && rower.canWriteResistance.value) {
       void rower.setResistance(clamped)
     }
@@ -220,6 +225,8 @@ export const useWorkoutStore = defineStore('workout', () => {
     segmentStartPerfMs = 0
     lastLoggedWholeSec = -1
     lastPacketPerfMs = 0
+    baselineReportedResistance = null
+    resistanceMismatchStartSec = null
     lastSplit500Index = 0
     finalPushPlayed = false
     wasAheadOfSecondary = null
@@ -406,13 +413,24 @@ export const useWorkoutStore = defineStore('workout', () => {
     lastRawStrokes = t.strokeCount
     sessionStrokes.value += Math.max(0, strokeDelta)
 
-    // Detect mid-row resistance change (after first 8s grace window for motor adjustment)
+    // Detect genuine mid-row resistance changes relative to stabilized hardware baseline (5s sustained debounce)
     if (
       t.resistanceLevel !== null &&
-      elapsedSec.value > 8 &&
-      Math.abs(t.resistanceLevel - initialSessionResistance) >= 1
+      elapsedSec.value >= 6 &&
+      Date.now() - rower.lastResistanceWriteAt.value > 3000
     ) {
-      resistanceChanged.value = true
+      if (baselineReportedResistance === null) {
+        baselineReportedResistance = t.resistanceLevel
+        resistanceMismatchStartSec = null
+      } else if (Math.abs(t.resistanceLevel - baselineReportedResistance) >= 1) {
+        if (resistanceMismatchStartSec === null) {
+          resistanceMismatchStartSec = elapsedSec.value
+        } else if (elapsedSec.value - resistanceMismatchStartSec >= 5) {
+          resistanceChanged.value = true
+        }
+      } else {
+        resistanceMismatchStartSec = null
+      }
     }
 
     lastPacketPerfMs = performance.now()

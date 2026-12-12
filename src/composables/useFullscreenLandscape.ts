@@ -1,10 +1,29 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 type ScreenOrientationWithLock = ScreenOrientation & {
   lock?: (orientation: 'landscape' | 'landscape-primary' | 'portrait' | 'any') => Promise<void>
 }
 
+const AUTO_LANDSCAPE_KEY = 'roowker.autoLandscapeOnRow'
+
+function readStoredAutoLandscape(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(AUTO_LANDSCAPE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 const isFullscreen = ref(false)
+const autoLandscapeOnRow = ref<boolean>(readStoredAutoLandscape())
+
+watch(autoLandscapeOnRow, (val) => {
+  try {
+    localStorage.setItem(AUTO_LANDSCAPE_KEY, String(val))
+  } catch {
+    // Ignore storage errors in private mode
+  }
+})
 
 function syncFullscreenState() {
   if (typeof document === 'undefined') return
@@ -26,6 +45,14 @@ export function useFullscreenLandscape() {
     }
   }
 
+  function unlockOrientation() {
+    try {
+      screen?.orientation?.unlock?.()
+    } catch {
+      // Ignore on unsupported browsers
+    }
+  }
+
   async function enterFullscreenAndLandscape() {
     try {
       if (typeof document !== 'undefined' && !document.fullscreenElement) {
@@ -39,6 +66,7 @@ export function useFullscreenLandscape() {
   }
 
   async function exitFullscreen() {
+    unlockOrientation()
     try {
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         await document.exitFullscreen()
@@ -69,7 +97,9 @@ export function useFullscreenLandscape() {
   return {
     isSupported,
     isFullscreen,
+    autoLandscapeOnRow,
     lockLandscape,
+    unlockOrientation,
     enterFullscreenAndLandscape,
     exitFullscreen,
     toggleFullscreen,

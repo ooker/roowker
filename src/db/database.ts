@@ -28,6 +28,13 @@ export async function deleteSession(id: number): Promise<void> {
   await db.sessions.delete(id)
 }
 
+export async function updateSessionFlags(
+  id: number,
+  patch: Partial<Pick<WorkoutSession, 'resistanceChanged' | 'resistanceLevel'>>,
+): Promise<void> {
+  await db.sessions.update(id, patch)
+}
+
 /**
  * Returns completed sessions matching exact workout preset and resistance level
  * (excluding rows where resistance changed mid-workout so PR/Avg remain comparable).

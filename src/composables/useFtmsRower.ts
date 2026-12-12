@@ -108,7 +108,7 @@ function mergePacket(packet: FtmsRowerPacket, view: DataView, source: 'ble' | 's
   if (packet.avgPaceSec500m !== undefined) next.avgPaceSec500m = packet.avgPaceSec500m
   if (packet.instantPowerWatts !== undefined) next.watts = Math.max(0, packet.instantPowerWatts)
   if (packet.avgPowerWatts !== undefined) next.avgWatts = Math.max(0, packet.avgPowerWatts)
-  if (packet.resistanceLevelRaw !== undefined) {
+  if (packet.resistanceLevelRaw !== undefined && packet.resistanceLevelRaw > 0) {
     next.resistanceLevel = normalizeResistance(packet.resistanceLevelRaw, resistanceRange.value)
   }
   if (packet.heartRateBpm !== undefined && packet.heartRateBpm > 0) {

@@ -14,6 +14,7 @@ import {
   deleteSession,
   exportSessionsBackup,
   importSessionsBackup,
+  updateSessionFlags,
 } from '../db/database'
 import { useWorkoutStore } from '../stores/workoutStore'
 import { compute500mSplits } from '../utils/ghostEngine'
@@ -119,6 +120,14 @@ async function handleDelete(id?: number) {
   await store.refreshAllSessions()
   await store.refreshGhosts()
   if (expandedId.value === id) expandedId.value = null
+}
+
+async function handleIncludeInPrs(session: WorkoutSession) {
+  if (session.id === undefined) return
+  await updateSessionFlags(session.id, { resistanceChanged: false })
+  await store.refreshAllSessions()
+  await store.refreshGhosts()
+  statusMessage.value = `Included Level ${session.resistanceLevel} session in PR & Average stats.`
 }
 
 async function handleExport() {
@@ -386,7 +395,15 @@ async function handleImportFile(event: Event) {
               </table>
             </div>
 
-            <div class="flex justify-end">
+            <div class="flex flex-wrap justify-end gap-2">
+              <button
+                v-if="session.completed && session.resistanceChanged"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+                @click="handleIncludeInPrs(session)"
+              >
+                <Trophy class="h-3.5 w-3.5" />
+                Include in PRs &amp; Avg
+              </button>
               <button
                 class="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
                 @click="handleDelete(session.id)"

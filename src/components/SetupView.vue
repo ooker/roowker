@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import {
   Bluetooth,
   BluetoothConnected,
@@ -26,21 +26,43 @@ const customType = ref<'distance' | 'time'>('distance')
 const customDistance = ref(3000)
 const customMinutes = ref(20)
 
-// Manual fallback pace inputs (min:sec per 500m)
-const manualPaceMins = computed({
-  get: () => Math.floor(store.manualTargetPaceSec / 60),
-  set: (m: number) => {
-    const secs = store.manualTargetPaceSec % 60
-    store.manualTargetPaceSec = Math.max(60, Math.min(359, m * 60 + secs))
-  },
-})
-const manualPaceSecs = computed({
-  get: () => store.manualTargetPaceSec % 60,
-  set: (s: number) => {
-    const mins = Math.floor(store.manualTargetPaceSec / 60)
-    store.manualTargetPaceSec = Math.max(60, Math.min(359, mins * 60 + Math.max(0, Math.min(59, s))))
-  },
-})
+// Manual fallback pace draft inputs (avoid immediate clamping while typing on mobile)
+const paceMinsInput = ref(String(Math.floor(store.manualTargetPaceSec / 60)))
+const paceSecsInput = ref(String(store.manualTargetPaceSec % 60).padStart(2, '0'))
+
+function syncDraftsFromStore() {
+  paceMinsInput.value = String(Math.floor(store.manualTargetPaceSec / 60))
+  paceSecsInput.value = String(store.manualTargetPaceSec % 60).padStart(2, '0')
+}
+
+function commitPaceFromDrafts(formatFields: boolean) {
+  const parsedMins = Number.parseInt(paceMinsInput.value, 10)
+  const parsedSecs = Number.parseInt(paceSecsInput.value, 10)
+
+  if (!formatFields && (Number.isNaN(parsedMins) || Number.isNaN(parsedSecs))) {
+    return
+  }
+
+  const mins = Number.isNaN(parsedMins) ? Math.floor(store.manualTargetPaceSec / 60) : parsedMins
+  const secs = Number.isNaN(parsedSecs) ? store.manualTargetPaceSec % 60 : parsedSecs
+  const clampedMins = Math.max(1, Math.min(9, mins))
+  const clampedSecs = Math.max(0, Math.min(59, secs))
+  store.manualTargetPaceSec = clampedMins * 60 + clampedSecs
+
+  if (formatFields) {
+    syncDraftsFromStore()
+  }
+}
+
+function adjustManualPace(deltaSec: number) {
+  store.manualTargetPaceSec = Math.max(60, Math.min(599, store.manualTargetPaceSec + deltaSec))
+  syncDraftsFromStore()
+}
+
+function selectInputContents(event: FocusEvent) {
+  const el = event.target as HTMLInputElement | null
+  el?.select()
+}
 
 // Follow physical dial changes on the rower WITHOUT overwriting app-chosen level on connect or after app write
 watch(
@@ -72,7 +94,9 @@ function applyCustom() {
 }
 
 function handleStartReady() {
-  void fullscreen.enterFullscreenAndLandscape()
+  if (fullscreen.autoLandscapeOnRow.value) {
+    void fullscreen.enterFullscreenAndLandscape()
+  }
   void store.armWorkout()
 }
 </script>
@@ -401,27 +425,62 @@ function handleStartReady() {
           No completed rows yet for this preset at <strong class="text-cyan-300">Level {{ store.resistanceLevel }}</strong>.
           Set a manual target 500m split to pace against (your PR dot unlocks after your first completed row):
         </p>
-        <div class="flex items-center gap-2 text-sm tabular-nums">
+        <div class="flex flex-wrap items-center gap-2 text-sm tabular-nums">
           <span class="text-xs text-slate-400">Target Split:</span>
+          <button
+            type="button"
+            class="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 active:scale-95"
+            @click="adjustManualPace(-5)"
+          >
+            -5s
+          </button>
           <input
-            v-model.number="manualPaceMins"
-            type="number"
-            min="1"
-            max="5"
-            class="w-14 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-center text-white"
+            v-model="paceMinsInput"
+            type="text"
+            inputmode="numeric"
+            maxlength="1"
+            aria-label="Target split minutes"
+            class="w-12 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-center text-white"
+            @focus="selectInputContents"
+            @input="commitPaceFromDrafts(false)"
+            @blur="commitPaceFromDrafts(true)"
           />
           <span class="text-slate-400">:</span>
           <input
-            v-model.number="manualPaceSecs"
-            type="number"
-            min="0"
-            max="59"
+            v-model="paceSecsInput"
+            type="text"
+            inputmode="numeric"
+            maxlength="2"
+            aria-label="Target split seconds"
             class="w-14 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-center text-white"
+            @focus="selectInputContents"
+            @input="commitPaceFromDrafts(false)"
+            @blur="commitPaceFromDrafts(true)"
           />
+          <button
+            type="button"
+            class="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 active:scale-95"
+            @click="adjustManualPace(5)"
+          >
+            +5s
+          </button>
           <span class="text-xs text-slate-400">/ 500m</span>
         </div>
       </div>
     </section>
+
+    <!-- Optional Auto-Landscape Preference -->
+    <label
+      v-if="fullscreen.isSupported"
+      class="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800/80 bg-slate-900/50 px-3.5 py-2.5 text-xs text-slate-300"
+    >
+      <span>Auto-switch to fullscreen landscape when starting a row</span>
+      <input
+        v-model="fullscreen.autoLandscapeOnRow.value"
+        type="checkbox"
+        class="h-4 w-4 rounded accent-cyan-400"
+      />
+    </label>
 
     <!-- Primary CTA -->
     <button
