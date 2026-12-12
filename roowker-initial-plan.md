@@ -156,3 +156,7 @@ A two-part SVG/Canvas race visual designed to stay readable and exciting on a ph
 ### Phase 4: History, PR Table & Data Backup
 1. **History View:** Filter past sessions by preset and resistance level; view PR leaderboard by resistance, 500m split comparisons, and pace charts (with completed vs. partial session badges).
 2. **JSON Export / Import:** Backup and restore IndexedDB sessions as a `.json` file (with schema validation and duplicate protection) so workout history is never lost if browser storage is cleared.
+
+---
+
+v261212-001
