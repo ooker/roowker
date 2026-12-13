@@ -76,8 +76,13 @@ export interface LiveTelemetry {
   watts: number
   avgWatts: number
   resistanceLevel: number | null
+  totalEnergyKcal?: number
+  energyPerHourKcal?: number
+  energyPerMinuteKcal?: number
   heartRate?: number
+  metabolicEquivalent?: number
   rawElapsedTimeSec: number
+  remainingTimeSec?: number
   lastPacketAt: number
 }
 

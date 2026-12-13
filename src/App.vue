@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Activity, Bug, History, Maximize2, Minimize2, Waves } from 'lucide-vue-next'
+import { Activity, Bug, Gauge, History, Maximize2, Minimize2, Waves } from 'lucide-vue-next'
 import SetupView from './components/SetupView.vue'
 import ActiveRowView from './components/ActiveRowView.vue'
 import SummaryView from './components/SummaryView.vue'
+import MonitorView from './components/MonitorView.vue'
 import HistoryView from './components/HistoryView.vue'
 import BleDebugDrawer from './components/BleDebugDrawer.vue'
 import { useFtmsRower } from './composables/useFtmsRower'
 import { useFullscreenLandscape } from './composables/useFullscreenLandscape'
 import { useWorkoutStore } from './stores/workoutStore'
 
-const activeTab = ref<'row' | 'history'>('row')
+const activeTab = ref<'row' | 'monitor' | 'history'>('row')
 const debugOpen = ref(false)
 
 const rower = useFtmsRower()
@@ -34,13 +35,13 @@ onMounted(() => {
       v-if="!isActiveWorkout"
       class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md"
     >
-      <div class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-1.5 px-3 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
         <!-- Brand -->
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 shrink-0">
           <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
             <Waves class="h-5 w-5" />
           </div>
-          <div>
+          <div class="hidden sm:block">
             <h1 class="text-sm font-black tracking-wide text-white leading-none">ROOWKER</h1>
             <p class="text-[10px] font-medium text-slate-400">3-Dot Ghost Pacer</p>
           </div>
@@ -49,7 +50,7 @@ onMounted(() => {
         <!-- Tabs -->
         <nav class="flex rounded-xl border border-slate-800 bg-slate-900 p-0.5 text-xs">
           <button
-            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition"
+            class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold transition sm:gap-1.5 sm:px-3"
             :class="
               activeTab === 'row'
                 ? 'bg-cyan-500 text-slate-950'
@@ -61,7 +62,19 @@ onMounted(() => {
             Row
           </button>
           <button
-            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition"
+            class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold transition sm:gap-1.5 sm:px-3"
+            :class="
+              activeTab === 'monitor'
+                ? 'bg-cyan-500 text-slate-950'
+                : 'text-slate-400 hover:text-slate-200'
+            "
+            @click="activeTab = 'monitor'"
+          >
+            <Gauge class="h-3.5 w-3.5" />
+            Monitor
+          </button>
+          <button
+            class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold transition sm:gap-1.5 sm:px-3"
             :class="
               activeTab === 'history'
                 ? 'bg-cyan-500 text-slate-950'
@@ -140,6 +153,9 @@ onMounted(() => {
     <main :class="isActiveWorkout ? 'px-3 landscape:px-4' : 'px-4 pt-4'">
       <template v-if="isActiveWorkout">
         <ActiveRowView @open-debug="debugOpen = true" />
+      </template>
+      <template v-else-if="activeTab === 'monitor'">
+        <MonitorView />
       </template>
       <template v-else-if="activeTab === 'history'">
         <HistoryView />

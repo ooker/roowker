@@ -43,8 +43,13 @@ const initialTelemetry = (): LiveTelemetry => ({
   watts: 0,
   avgWatts: 0,
   resistanceLevel: null,
+  totalEnergyKcal: undefined,
+  energyPerHourKcal: undefined,
+  energyPerMinuteKcal: undefined,
   heartRate: undefined,
+  metabolicEquivalent: undefined,
   rawElapsedTimeSec: 0,
+  remainingTimeSec: undefined,
   lastPacketAt: 0,
 })
 
@@ -84,6 +89,7 @@ let simulatorTimer: ReturnType<typeof setInterval> | null = null
 let simElapsedSec = 0
 let simDistanceMeters = 0
 let simStrokesFloat = 0
+let simKcalFloat = 0
 
 // Listeners invoked whenever a merged telemetry update arrives
 type TelemetryListener = (t: LiveTelemetry, packet: FtmsRowerPacket) => void
@@ -111,10 +117,19 @@ function mergePacket(packet: FtmsRowerPacket, view: DataView, source: 'ble' | 's
   if (packet.resistanceLevelRaw !== undefined && packet.resistanceLevelRaw > 0) {
     next.resistanceLevel = normalizeResistance(packet.resistanceLevelRaw, resistanceRange.value)
   }
+  if (packet.totalEnergyKcal !== undefined) next.totalEnergyKcal = packet.totalEnergyKcal
+  if (packet.energyPerHourKcal !== undefined) next.energyPerHourKcal = packet.energyPerHourKcal
+  if (packet.energyPerMinuteKcal !== undefined) {
+    next.energyPerMinuteKcal = packet.energyPerMinuteKcal
+  }
   if (packet.heartRateBpm !== undefined && packet.heartRateBpm > 0) {
     next.heartRate = packet.heartRateBpm
   }
+  if (packet.metabolicEquivalent !== undefined && packet.metabolicEquivalent > 0) {
+    next.metabolicEquivalent = packet.metabolicEquivalent
+  }
   if (packet.elapsedTimeSec !== undefined) next.rawElapsedTimeSec = packet.elapsedTimeSec
+  if (packet.remainingTimeSec !== undefined) next.remainingTimeSec = packet.remainingTimeSec
 
   telemetry.value = next
 
@@ -489,6 +504,7 @@ function startSimulator(initialResistance = 14) {
   simElapsedSec = 0
   simDistanceMeters = 0
   simStrokesFloat = 0
+  simKcalFloat = 0
   telemetry.value = initialTelemetry()
   resistanceRange.value = { min: 1, max: 32, increment: 1, scaleFactor: 1 }
   hasControlPoint.value = true
@@ -520,7 +536,12 @@ function startSimulator(initialResistance = 14) {
     const pacePerMeter = 1 / speedMps
     const instantPowerWatts = Math.round(2.8 / (pacePerMeter * pacePerMeter * pacePerMeter))
     const avgPowerWatts = Math.round(instantPowerWatts * 0.97)
+    const energyPerHourKcal = Math.round(instantPowerWatts * 4 + 300)
+    const energyPerMinuteKcal = Math.max(1, Math.round(energyPerHourKcal / 60))
+    simKcalFloat += energyPerHourKcal / 3600
+    const totalEnergyKcal = Math.round(simKcalFloat)
     const heartRateBpm = Math.min(182, Math.round(112 + simElapsedSec * 0.18 + intensity * 24))
+    const metabolicEquivalent = Math.round((energyPerHourKcal / 75) * 10) / 10
 
     if (simulatorSplitPackets.value) {
       const viewA = encodeRowerData({
@@ -538,7 +559,11 @@ function startSimulator(initialResistance = 14) {
         instantPowerWatts,
         avgPowerWatts,
         resistanceLevelRaw: simulatorResistance.value,
+        totalEnergyKcal,
+        energyPerHourKcal,
+        energyPerMinuteKcal,
         heartRateBpm,
+        metabolicEquivalent,
         elapsedTimeSec: simElapsedSec,
       })
       mergePacket(parseRowerData(viewB), viewB, 'sim')
@@ -554,7 +579,11 @@ function startSimulator(initialResistance = 14) {
         instantPowerWatts,
         avgPowerWatts,
         resistanceLevelRaw: simulatorResistance.value,
+        totalEnergyKcal,
+        energyPerHourKcal,
+        energyPerMinuteKcal,
         heartRateBpm,
+        metabolicEquivalent,
         elapsedTimeSec: simElapsedSec,
       })
       mergePacket(parseRowerData(view), view, 'sim')
