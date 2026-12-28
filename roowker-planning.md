@@ -159,4 +159,24 @@ A two-part SVG/Canvas race visual designed to stay readable and exciting on a ph
 
 ---
 
-v261212-001
+
+
+
+
+## 28.12.2026 Update
+
+Everything works quite well so far. I have made some notes while using the app that consider some UI and UX changes.
+
+### Rowing screen
+
+- There are numbers that show distance to PR and Average in meters above the main 3-dot race track. Right now they are quite small and not very visible. They should be larger and more prominent. 
+- The narrow bar below the main 3-dot view has dots too, but I almost never look at them. We may loose the dots from this bar and make it even narrower. Let it just show the overall progress. Also I think we don't need the label 'Course progress' and the extra remainint distance above it. This narrow bar could be visually part of a main 3-dot view, just a narrow colored line that grows while rowing. So we have more room for distance difference numbers in previous point.
+- Main distance and time areas. Right now it shows how many time is gone and how many meters covered. Below them is very small how many is left. But it is so small that i hardly see it. I thought it would be neat to make the numbers toggeable - if I tap them the time or distance toggle between how much is gone vs how much is still left. I can do this before I start workout or even during it.
+
+### Main/setup screen
+
+- Workout targets. I thought maybe not to provide targets by ourselves, but let user mark their custom targets as favourites and then those appear in the main race setup screen? The Free Row can be there by default. Or maybe people need some presets there as tips when starting first time? Anyway, even if the presets are there, people should be able to remove them and add their own preferred presets.
+
+---
+
+v261228-001

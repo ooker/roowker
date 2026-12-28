@@ -11,20 +11,25 @@ import {
   Trophy,
   Users,
   AlertCircle,
+  Pencil,
+  RotateCcw,
+  Star,
+  X,
 } from 'lucide-vue-next'
 import { useFtmsRower } from '../composables/useFtmsRower'
 import { useFullscreenLandscape } from '../composables/useFullscreenLandscape'
-import { WORKOUT_PRESETS, useWorkoutStore } from '../stores/workoutStore'
-import { formatDistance, formatDuration, formatPace } from '../utils/formatters'
+import { useWorkoutStore } from '../stores/workoutStore'
+import { formatDistance, formatDuration, formatPace, formatTargetLabel } from '../utils/formatters'
 
 const rower = useFtmsRower()
 const store = useWorkoutStore()
 const fullscreen = useFullscreenLandscape()
 
 const showCustom = ref(false)
+const editingPresets = ref(false)
 const customType = ref<'distance' | 'time'>('distance')
-const customDistance = ref(3000)
-const customMinutes = ref(20)
+const customDistance = ref(2500)
+const customMinutes = ref(10)
 
 // Manual fallback pace draft inputs (avoid immediate clamping while typing on mobile)
 const paceMinsInput = ref(String(Math.floor(store.manualTargetPaceSec / 60)))
@@ -85,11 +90,27 @@ async function handleConnectBluetooth() {
   }
 }
 
-function applyCustom() {
+function saveCustomAsFavorite() {
+  if (customType.value === 'distance') {
+    store.addFavoritePreset('distance', Math.max(100, customDistance.value))
+  } else {
+    store.addFavoritePreset('time', Math.max(60, customMinutes.value * 60))
+  }
+  showCustom.value = false
+}
+
+function applyCustomOnce() {
   if (customType.value === 'distance') {
     store.setCustomTarget('distance', Math.max(100, customDistance.value))
   } else {
     store.setCustomTarget('time', Math.max(60, customMinutes.value * 60))
+  }
+  showCustom.value = false
+}
+
+function saveActiveCustomToFavorites() {
+  if (store.targetType === 'distance' || store.targetType === 'time') {
+    store.addFavoritePreset(store.targetType, store.targetValue)
   }
 }
 
@@ -181,33 +202,87 @@ function handleStartReady() {
 
     <!-- Workout Preset Selection -->
     <section class="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Workout Target</h2>
-        <button
-          class="text-xs font-medium transition"
-          :class="showCustom ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'"
-          @click="showCustom = !showCustom"
-        >
-          {{ showCustom ? 'Hide Custom' : '+ Custom Target' }}
-        </button>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Workout Target
+        </h2>
+        <div class="flex items-center gap-3">
+          <button
+            class="inline-flex items-center gap-1 text-xs font-medium transition"
+            :class="editingPresets ? 'text-amber-300' : 'text-slate-400 hover:text-slate-200'"
+            @click="editingPresets = !editingPresets"
+          >
+            <Pencil class="h-3 w-3" />
+            {{ editingPresets ? 'Done' : 'Edit' }}
+          </button>
+          <button
+            class="text-xs font-medium transition"
+            :class="showCustom ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'"
+            @click="showCustom = !showCustom"
+          >
+            {{ showCustom ? 'Hide Custom' : '+ Custom' }}
+          </button>
+        </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div v-for="preset in store.allPresets" :key="preset.id" class="relative">
+          <button
+            class="w-full rounded-xl border px-3 py-2.5 text-sm font-semibold transition active:scale-95"
+            :class="
+              store.selectedPresetId === preset.id
+                ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.18)]'
+                : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
+            "
+            @click="
+              showCustom = false;
+              store.selectPreset(preset)
+            "
+          >
+            {{ preset.label }}
+          </button>
+
+          <!-- Remove Favorite Badge (visible in Edit mode, never on Free Row) -->
+          <button
+            v-if="editingPresets && preset.targetType !== 'free'"
+            type="button"
+            class="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-rose-400/60 bg-rose-600 text-white shadow hover:bg-rose-500 active:scale-90"
+            :title="`Remove ${preset.label}`"
+            @click.stop="store.removeFavoritePreset(preset.id)"
+          >
+            <X class="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Active One-Off Custom Target Indicator -->
+      <div
+        v-if="store.selectedPresetId === 'custom'"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 text-xs"
+      >
+        <span class="font-semibold text-cyan-200">
+          Custom Target: {{ formatTargetLabel(store.targetType, store.targetValue) }}
+        </span>
         <button
-          v-for="preset in WORKOUT_PRESETS"
-          :key="preset.id"
-          class="rounded-xl border px-3 py-2.5 text-sm font-semibold transition active:scale-95"
-          :class="
-            store.selectedPresetId === preset.id
-              ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.18)]'
-              : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
-          "
-          @click="
-            showCustom = false;
-            store.selectPreset(preset)
-          "
+          type="button"
+          class="inline-flex items-center gap-1 rounded-lg bg-cyan-500/20 px-2.5 py-1 font-semibold text-cyan-200 hover:bg-cyan-500/30"
+          @click="saveActiveCustomToFavorites"
         >
-          {{ preset.label }}
+          <Star class="h-3.5 w-3.5" />
+          Save to Favorites
+        </button>
+      </div>
+
+      <!-- Reset Defaults Link (shown in Edit mode) -->
+      <div v-if="editingPresets" class="flex items-center justify-between pt-0.5 text-[11px] text-slate-400">
+        <span>Tap × to remove presets (Free Row stays pinned).</span>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 text-slate-300 underline-offset-2 hover:text-cyan-300 hover:underline"
+          @click="store.resetDefaultPresets()"
+        >
+          <RotateCcw class="h-3 w-3" />
+          Reset defaults
         </button>
       </div>
 
@@ -256,12 +331,23 @@ function handleStartReady() {
           />
         </label>
 
-        <button
-          class="rounded-lg bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
-          @click="applyCustom"
-        >
-          Apply
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-lg bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 active:scale-95"
+            @click="saveCustomAsFavorite"
+          >
+            <Star class="h-3.5 w-3.5" />
+            Save Favorite
+          </button>
+          <button
+            type="button"
+            class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 active:scale-95"
+            @click="applyCustomOnce"
+          >
+            Use Once
+          </button>
+        </div>
       </div>
     </section>
 

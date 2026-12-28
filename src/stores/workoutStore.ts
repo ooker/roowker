@@ -18,31 +18,92 @@ import {
   findPrSession,
   interpolateDistanceAtTime,
 } from '../utils/ghostEngine'
+import { formatTargetLabel } from '../utils/formatters'
 import { useFtmsRower } from '../composables/useFtmsRower'
 import { useAudioCues } from '../composables/useAudioCues'
 
 export type WorkoutPhase = 'setup' | 'armed' | 'rowing' | 'paused' | 'summary'
 
-export const WORKOUT_PRESETS: WorkoutPreset[] = [
-  { id: '500m', label: '500m', targetType: 'distance', targetValue: 500 },
-  { id: '1000m', label: '1000m', targetType: 'distance', targetValue: 1000 },
-  { id: '1500m', label: '1500m', targetType: 'distance', targetValue: 1500 },
-  { id: '2000m', label: '2000m', targetType: 'distance', targetValue: 2000 },
-  { id: '3000m', label: '3000m', targetType: 'distance', targetValue: 3000 },
-  { id: '15min', label: '15 min', targetType: 'time', targetValue: 900 },
-  { id: '30min', label: '30 min', targetType: 'time', targetValue: 1800 },
-  { id: 'free', label: 'Free Row', targetType: 'free', targetValue: 0 },
+const FAVORITE_PRESETS_KEY = 'roowker.favoritePresets'
+
+export const FREE_ROW_PRESET: WorkoutPreset = {
+  id: 'free',
+  label: 'Free Row',
+  targetType: 'free',
+  targetValue: 0,
+}
+
+export const DEFAULT_FAVORITE_PRESETS: WorkoutPreset[] = [
+  { id: 'distance:500', label: '500m', targetType: 'distance', targetValue: 500 },
+  { id: 'distance:1000', label: '1000m', targetType: 'distance', targetValue: 1000 },
+  { id: 'distance:1500', label: '1500m', targetType: 'distance', targetValue: 1500 },
+  { id: 'distance:2000', label: '2000m', targetType: 'distance', targetValue: 2000 },
+  { id: 'distance:3000', label: '3000m', targetType: 'distance', targetValue: 3000 },
+  { id: 'time:900', label: '15 min', targetType: 'time', targetValue: 900 },
 ]
+
+function sortPresets(list: WorkoutPreset[]): WorkoutPreset[] {
+  return [...list].sort((a, b) => {
+    if (a.targetType !== b.targetType) {
+      return a.targetType === 'distance' ? -1 : 1
+    }
+    return a.targetValue - b.targetValue
+  })
+}
+
+function loadStoredFavorites(): WorkoutPreset[] {
+  try {
+    if (typeof localStorage === 'undefined') return [...DEFAULT_FAVORITE_PRESETS]
+    const raw = localStorage.getItem(FAVORITE_PRESETS_KEY)
+    if (!raw) return [...DEFAULT_FAVORITE_PRESETS]
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return [...DEFAULT_FAVORITE_PRESETS]
+    const valid = parsed.filter((item): item is WorkoutPreset => {
+      if (!item || typeof item !== 'object') return false
+      const p = item as Record<string, unknown>
+      return (
+        typeof p.id === 'string' &&
+        typeof p.label === 'string' &&
+        (p.targetType === 'distance' || p.targetType === 'time') &&
+        typeof p.targetValue === 'number' &&
+        p.targetValue > 0
+      )
+    })
+    return sortPresets(valid)
+  } catch {
+    return [...DEFAULT_FAVORITE_PRESETS]
+  }
+}
+
+function persistFavorites(list: WorkoutPreset[]) {
+  try {
+    localStorage.setItem(FAVORITE_PRESETS_KEY, JSON.stringify(list))
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export const useWorkoutStore = defineStore('workout', () => {
   const rower = useFtmsRower()
   const audio = useAudioCues()
 
+  // Customizable favorite presets (Free Row always pinned at the end)
+  const favoritePresets = ref<WorkoutPreset[]>(loadStoredFavorites())
+  const allPresets = computed<WorkoutPreset[]>(() => [
+    ...sortPresets(favoritePresets.value),
+    FREE_ROW_PRESET,
+  ])
+
+  const initialPreset =
+    favoritePresets.value.find((p) => p.targetType === 'distance' && p.targetValue === 2000) ??
+    favoritePresets.value[0] ??
+    FREE_ROW_PRESET
+
   // Setup configuration
   const phase = ref<WorkoutPhase>('setup')
-  const selectedPresetId = ref<string>('2000m')
-  const targetType = ref<TargetType>('distance')
-  const targetValue = ref<number>(2000)
+  const selectedPresetId = ref<string>(initialPreset.id)
+  const targetType = ref<TargetType>(initialPreset.targetType)
+  const targetValue = ref<number>(initialPreset.targetValue)
   const resistanceLevel = ref<number>(14)
   const secondaryGhostMode = ref<SecondaryGhostMode>('average')
   const manualTargetPaceSec = ref<number>(130) // 2:10 /500m fallback when no history exists
@@ -185,10 +246,56 @@ export const useWorkoutStore = defineStore('workout', () => {
   }
 
   function setCustomTarget(type: TargetType, value: number) {
-    selectedPresetId.value = 'custom'
+    const cleanValue = Math.max(0, Math.round(value))
+    // If this custom target matches an existing favorite, highlight that favorite
+    const existing = favoritePresets.value.find(
+      (p) => p.targetType === type && p.targetValue === cleanValue,
+    )
+    selectedPresetId.value = existing ? existing.id : 'custom'
     targetType.value = type
-    targetValue.value = Math.max(0, Math.round(value))
+    targetValue.value = cleanValue
     void refreshGhosts()
+  }
+
+  function addFavoritePreset(type: 'distance' | 'time', value: number): WorkoutPreset {
+    const cleanValue = Math.max(type === 'distance' ? 100 : 60, Math.round(value))
+    const id = `${type}:${cleanValue}`
+    const existing = favoritePresets.value.find((p) => p.id === id)
+    if (existing) {
+      selectPreset(existing)
+      return existing
+    }
+    const created: WorkoutPreset = {
+      id,
+      label: formatTargetLabel(type, cleanValue),
+      targetType: type,
+      targetValue: cleanValue,
+    }
+    favoritePresets.value = sortPresets([...favoritePresets.value, created])
+    persistFavorites(favoritePresets.value)
+    selectPreset(created)
+    return created
+  }
+
+  function removeFavoritePreset(id: string) {
+    if (id === FREE_ROW_PRESET.id) return
+    favoritePresets.value = favoritePresets.value.filter((p) => p.id !== id)
+    persistFavorites(favoritePresets.value)
+    if (selectedPresetId.value === id) {
+      const fallback = allPresets.value[0] ?? FREE_ROW_PRESET
+      selectPreset(fallback)
+    }
+  }
+
+  function resetDefaultPresets() {
+    favoritePresets.value = [...DEFAULT_FAVORITE_PRESETS]
+    persistFavorites(favoritePresets.value)
+    const fallback =
+      favoritePresets.value.find((p) => p.id === selectedPresetId.value) ??
+      favoritePresets.value.find((p) => p.targetValue === 2000) ??
+      favoritePresets.value[0] ??
+      FREE_ROW_PRESET
+    selectPreset(fallback)
   }
 
   function setResistanceLevel(level: number, syncHardware = false) {
@@ -585,6 +692,8 @@ export const useWorkoutStore = defineStore('workout', () => {
 
   return {
     phase,
+    favoritePresets,
+    allPresets,
     selectedPresetId,
     targetType,
     targetValue,
@@ -620,6 +729,9 @@ export const useWorkoutStore = defineStore('workout', () => {
     refreshAllSessions,
     selectPreset,
     setCustomTarget,
+    addFavoritePreset,
+    removeFavoritePreset,
+    resetDefaultPresets,
     setResistanceLevel,
     armWorkout,
     beginRowingNow,

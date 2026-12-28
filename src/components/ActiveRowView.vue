@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Bug,
   Cpu,
   Flag,
@@ -34,11 +35,41 @@ defineEmits<{
   openDebug: []
 }>()
 
+const DIST_MODE_KEY = 'roowker.showDistanceRemaining'
+const TIME_MODE_KEY = 'roowker.showTimeRemaining'
+
+function readStoredBool(key: string): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(key) === 'true'
+  } catch {
+    return false
+  }
+}
+
 const rower = useFtmsRower()
 const store = useWorkoutStore()
 const audio = useAudioCues()
 const wakeLock = useWakeLock()
 const fullscreen = useFullscreenLandscape()
+
+const showDistanceRemaining = ref<boolean>(readStoredBool(DIST_MODE_KEY))
+const showTimeRemaining = ref<boolean>(readStoredBool(TIME_MODE_KEY))
+
+watch(showDistanceRemaining, (val) => {
+  try {
+    localStorage.setItem(DIST_MODE_KEY, String(val))
+  } catch {
+    // Ignore storage errors
+  }
+})
+
+watch(showTimeRemaining, (val) => {
+  try {
+    localStorage.setItem(TIME_MODE_KEY, String(val))
+  } catch {
+    // Ignore storage errors
+  }
+})
 
 onMounted(() => {
   void wakeLock.requestWakeLock()
@@ -52,17 +83,106 @@ const currentResistanceDisplay = computed(
   () => rower.telemetry.value.resistanceLevel ?? store.resistanceLevel,
 )
 
-const remainingDisplay = computed(() => {
+const canToggleTargets = computed(() => store.targetType !== 'free' && store.targetValue > 0)
+
+// Best available pace (sec / 500m) for estimating remaining time or projected distance
+const referencePaceSec = computed(() => {
+  const inst = rower.telemetry.value.instantPaceSec500m
+  if (inst > 30 && inst < 600) return inst
+  const avg = store.sessionAvgPace
+  if (avg > 30 && avg < 600) return avg
+  const prPace = store.prGhost?.avgPaceSec500m ?? 0
+  if (prPace > 30 && prPace < 600) return prPace
+  const secPace = store.secondaryGhost?.avgPaceSec500m ?? 0
+  if (secPace > 30 && secPace < 600) return secPace
+  return 0
+})
+
+const distanceRemainingMeters = computed(() =>
+  Math.max(0, store.targetValue - store.displayDistanceMeters),
+)
+
+const timeRemainingSec = computed(() => Math.max(0, store.targetValue - store.elapsedSec))
+
+const estimatedTimeLeftSec = computed(() => {
+  if (store.targetType !== 'distance' || referencePaceSec.value <= 0) return null
+  return (distanceRemainingMeters.value / 500) * referencePaceSec.value
+})
+
+const estimatedFinishSec = computed(() =>
+  estimatedTimeLeftSec.value !== null ? store.elapsedSec + estimatedTimeLeftSec.value : null,
+)
+
+const projectedTotalDistance = computed(() => {
+  if (store.targetType !== 'time' || referencePaceSec.value <= 0) return null
+  return store.displayDistanceMeters + (timeRemainingSec.value / referencePaceSec.value) * 500
+})
+
+// Distance card presentation (toggles between Covered vs Left / Projected Total)
+const distanceCardLabel = computed(() => {
+  if (!canToggleTargets.value || !showDistanceRemaining.value) return 'Distance'
+  return store.targetType === 'distance' ? 'Dist Left' : 'Est. Total'
+})
+
+const distanceCardValue = computed(() => {
+  if (!canToggleTargets.value || !showDistanceRemaining.value) {
+    return formatDistance(store.displayDistanceMeters)
+  }
   if (store.targetType === 'distance') {
-    const rem = Math.max(0, store.targetValue - store.displayDistanceMeters)
-    return `${Math.round(rem)}m left`
+    return formatDistance(distanceRemainingMeters.value)
+  }
+  return projectedTotalDistance.value !== null
+    ? `~${formatDistance(projectedTotalDistance.value)}`
+    : '--'
+})
+
+const distanceCardSub = computed(() => {
+  if (!canToggleTargets.value || !showDistanceRemaining.value) {
+    return `${store.sessionStrokes} strokes`
+  }
+  return `${Math.round(store.displayDistanceMeters)}m done · ${store.sessionStrokes} str`
+})
+
+// Time card presentation (toggles between Elapsed vs Time Left / Est. Time Left)
+const timeCardLabel = computed(() => {
+  if (!canToggleTargets.value || !showTimeRemaining.value) return 'Time'
+  return store.targetType === 'time' ? 'Time Left' : 'Est. Left'
+})
+
+const timeCardValue = computed(() => {
+  if (!canToggleTargets.value || !showTimeRemaining.value) {
+    return formatDuration(store.elapsedSec)
   }
   if (store.targetType === 'time') {
-    const rem = Math.max(0, store.targetValue - store.elapsedSec)
-    return `${formatDuration(rem)} left`
+    return formatDuration(timeRemainingSec.value)
   }
-  return 'Free Row'
+  return estimatedTimeLeftSec.value !== null
+    ? `~${formatDuration(estimatedTimeLeftSec.value)}`
+    : '--:--'
 })
+
+const timeCardSub = computed(() => {
+  if (store.targetType === 'free') return 'Free Row'
+  if (!showTimeRemaining.value) {
+    return store.targetType === 'time' ? `of ${formatDuration(store.targetValue)}` : 'Elapsed'
+  }
+  if (store.targetType === 'time') {
+    return `${formatDuration(store.elapsedSec)} elapsed`
+  }
+  return estimatedFinishSec.value !== null
+    ? `Finish ~${formatDuration(estimatedFinishSec.value)}`
+    : 'Based on pace'
+})
+
+function toggleDistanceMode() {
+  if (!canToggleTargets.value) return
+  showDistanceRemaining.value = !showDistanceRemaining.value
+}
+
+function toggleTimeMode() {
+  if (!canToggleTargets.value) return
+  showTimeRemaining.value = !showTimeRemaining.value
+}
 
 function adjustResistance(delta: number) {
   const next = Math.max(1, Math.min(32, store.resistanceLevel + delta))
@@ -125,8 +245,6 @@ function handleEndEarly() {
           </button>
         </div>
 
-        <span class="text-slate-400 tabular-nums">{{ remainingDisplay }}</span>
-
         <span
           v-if="store.resistanceChanged"
           class="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-300"
@@ -147,7 +265,7 @@ function handleEndEarly() {
           Awake
         </span>
 
-        <!-- Inline Landscape Workout Controls (saves vertical space on landscape phones) -->
+        <!-- Inline Landscape Workout Controls -->
         <template v-if="store.phase === 'rowing' || store.phase === 'paused'">
           <button
             v-if="store.phase === 'rowing'"
@@ -207,9 +325,9 @@ function handleEndEarly() {
     <!-- Armed / Pull-to-Start Banner (Compact in landscape so track stays visible) -->
     <div
       v-if="store.phase === 'armed'"
-      class="flex flex-col items-center justify-between gap-2.5 rounded-2xl border border-cyan-500/40 bg-gradient-to-br from-cyan-950/60 to-slate-900 px-4 py-3 text-center landscape:flex-row landscape:text-left"
+      class="flex flex-col items-center justify-between gap-2.5 rounded-2xl border border-cyan-500/40 bg-gradient-to-br from-cyan-950/60 to-slate-900 px-4 py-2.5 text-center landscape:flex-row landscape:text-left"
     >
-      <div class="space-y-1">
+      <div class="space-y-0.5">
         <div
           class="inline-flex items-center gap-2 rounded-full bg-cyan-500/15 px-3 py-0.5 text-xs font-semibold text-cyan-300"
         >
@@ -277,31 +395,77 @@ function handleEndEarly() {
         </div>
       </div>
 
-      <!-- Distance -->
-      <div class="flex flex-col justify-center rounded-2xl border border-slate-800 bg-slate-900/80 p-3 landscape:p-2.5 sm:p-4">
-        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[11px]">
-          Distance
+      <!-- Tappable Distance Card (Covered <-> Remaining / Est. Total) -->
+      <button
+        type="button"
+        class="flex flex-col justify-center rounded-2xl border p-3 text-left transition landscape:p-2.5 sm:p-4"
+        :class="[
+          canToggleTargets
+            ? 'cursor-pointer active:scale-[0.98] hover:border-slate-600'
+            : 'cursor-default',
+          canToggleTargets && showDistanceRemaining
+            ? 'border-cyan-500/45 bg-cyan-950/25'
+            : 'border-slate-800 bg-slate-900/80',
+        ]"
+        :title="canToggleTargets ? 'Tap to toggle covered vs remaining distance' : undefined"
+        @click="toggleDistanceMode"
+      >
+        <div class="flex w-full items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-wider sm:text-[11px]">
+          <span :class="canToggleTargets && showDistanceRemaining ? 'text-cyan-300' : 'text-slate-400'">
+            {{ distanceCardLabel }}
+          </span>
+          <ArrowLeftRight
+            v-if="canToggleTargets"
+            class="h-3 w-3 shrink-0"
+            :class="showDistanceRemaining ? 'text-cyan-400' : 'text-slate-600'"
+          />
         </div>
-        <div class="mt-0.5 text-3xl font-extrabold text-white tabular-nums landscape:text-2xl md:landscape:text-3xl">
-          {{ formatDistance(store.displayDistanceMeters) }}
+        <div
+          class="mt-0.5 text-3xl font-extrabold tabular-nums landscape:text-2xl md:landscape:text-3xl"
+          :class="canToggleTargets && showDistanceRemaining ? 'text-cyan-200' : 'text-white'"
+        >
+          {{ distanceCardValue }}
         </div>
         <div class="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-          {{ store.sessionStrokes }} strokes
+          {{ distanceCardSub }}
         </div>
-      </div>
+      </button>
 
-      <!-- Time -->
-      <div class="flex flex-col justify-center rounded-2xl border border-slate-800 bg-slate-900/80 p-3 landscape:p-2.5 sm:p-4">
-        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:text-[11px]">
-          Time
+      <!-- Tappable Time Card (Elapsed <-> Time Left / Est. Time Left) -->
+      <button
+        type="button"
+        class="flex flex-col justify-center rounded-2xl border p-3 text-left transition landscape:p-2.5 sm:p-4"
+        :class="[
+          canToggleTargets
+            ? 'cursor-pointer active:scale-[0.98] hover:border-slate-600'
+            : 'cursor-default',
+          canToggleTargets && showTimeRemaining
+            ? 'border-cyan-500/45 bg-cyan-950/25'
+            : 'border-slate-800 bg-slate-900/80',
+        ]"
+        :title="canToggleTargets ? 'Tap to toggle elapsed vs remaining time' : undefined"
+        @click="toggleTimeMode"
+      >
+        <div class="flex w-full items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-wider sm:text-[11px]">
+          <span :class="canToggleTargets && showTimeRemaining ? 'text-cyan-300' : 'text-slate-400'">
+            {{ timeCardLabel }}
+          </span>
+          <ArrowLeftRight
+            v-if="canToggleTargets"
+            class="h-3 w-3 shrink-0"
+            :class="showTimeRemaining ? 'text-cyan-400' : 'text-slate-600'"
+          />
         </div>
-        <div class="mt-0.5 text-3xl font-extrabold text-white tabular-nums landscape:text-2xl md:landscape:text-3xl">
-          {{ formatDuration(store.elapsedSec) }}
+        <div
+          class="mt-0.5 text-3xl font-extrabold tabular-nums landscape:text-2xl md:landscape:text-3xl"
+          :class="canToggleTargets && showTimeRemaining ? 'text-cyan-200' : 'text-white'"
+        >
+          {{ timeCardValue }}
         </div>
         <div class="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-          {{ remainingDisplay }}
+          {{ timeCardSub }}
         </div>
-      </div>
+      </button>
 
       <!-- Stroke Rate -->
       <div class="flex flex-col justify-center rounded-2xl border border-slate-800 bg-slate-900/80 p-3 landscape:p-2.5 sm:p-4">
