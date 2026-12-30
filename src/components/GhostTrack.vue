@@ -81,6 +81,36 @@ const tickLabels = computed(() => {
         deltaMetersPr !== null && deltaMetersSecondary !== null ? 'grid-cols-2' : 'grid-cols-1'
       "
     >
+      <!-- vs Average / Last / Target -->
+      <div
+        v-if="deltaMetersSecondary !== null"
+        class="flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 sm:px-4 sm:py-2"
+        :class="
+          deltaMetersSecondary >= 0
+            ? 'border-cyan-500/40 bg-cyan-500/12 text-cyan-200'
+            : 'border-amber-500/40 bg-amber-500/12 text-amber-200'
+        "
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="h-3 w-3 shrink-0 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.65)]" />
+          <span class="truncate text-xs font-bold uppercase tracking-wider text-amber-200/90 sm:text-sm">
+            {{ secondaryLabel }}
+          </span>
+        </div>
+        <div class="flex items-baseline gap-1.5 sm:gap-2 shrink-0">
+          <span class="text-2xl font-black leading-none tracking-tight sm:text-3xl">
+            {{ formatDeltaMeters(deltaMetersSecondary) }}
+          </span>
+          <span
+            v-if="deltaSecSecondary !== null"
+            class="text-xs font-bold opacity-80 sm:text-sm"
+          >
+            {{ formatDeltaSeconds(deltaSecSecondary) }}
+          </span>
+        </div>
+      </div>
+
+
       <!-- vs PR -->
       <div
         v-if="deltaMetersPr !== null"
@@ -110,34 +140,7 @@ const tickLabels = computed(() => {
         </div>
       </div>
 
-      <!-- vs Average / Last / Target -->
-      <div
-        v-if="deltaMetersSecondary !== null"
-        class="flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 sm:px-4 sm:py-2"
-        :class="
-          deltaMetersSecondary >= 0
-            ? 'border-cyan-500/40 bg-cyan-500/12 text-cyan-200'
-            : 'border-amber-500/40 bg-amber-500/12 text-amber-200'
-        "
-      >
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="h-3 w-3 shrink-0 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.65)]" />
-          <span class="truncate text-xs font-bold uppercase tracking-wider text-amber-200/90 sm:text-sm">
-            {{ secondaryLabel }}
-          </span>
-        </div>
-        <div class="flex items-baseline gap-1.5 sm:gap-2 shrink-0">
-          <span class="text-2xl font-black leading-none tracking-tight sm:text-3xl">
-            {{ formatDeltaMeters(deltaMetersSecondary) }}
-          </span>
-          <span
-            v-if="deltaSecSecondary !== null"
-            class="text-xs font-bold opacity-80 sm:text-sm"
-          >
-            {{ formatDeltaSeconds(deltaSecSecondary) }}
-          </span>
-        </div>
-      </div>
+      
     </div>
 
     <!-- Zoomed Relative Gap Lane + Integrated Slim Progress Line -->
