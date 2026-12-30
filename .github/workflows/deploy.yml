@@ -3,6 +3,11 @@ name: Deploy Roowker PWA to GitHub Pages
 on:
   push:
     branches: ['main']
+    paths-ignore:
+      - '**.md'
+      - 'src/docs/**'
+      - 'docs/**'
+      - '.gitignore'
   workflow_dispatch:
 
 permissions:
