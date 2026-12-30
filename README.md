@@ -4,6 +4,20 @@
 
 🌐 **Live PWA:** https://ooker.github.io/roowker/
 
+> [!IMPORTANT]
+> **Do not pair your rowing machine in your phone's / OS Bluetooth settings.** Make sure it isn't connected to another fitness app (such as Kinomap or FitShow), then pair directly inside the browser using **Connect BLE** button.
+
+---
+
+## Screenshots
+
+### 3-Dot Ghost Pacer (`Row` View)
+![Roowker 3-Dot Ghost Pacer race screen](src/docs/screenshots/roowker__row-screen.png)
+
+| Live Erg Monitor (`Monitor` View) | Workout Setup (`Row` Setup) |
+| :---: | :---: |
+| ![Roowker Live Erg Monitor dashboard](src/docs/screenshots/roowker__monitor-screen.png) | ![Roowker Workout Setup screen](src/docs/screenshots/roowker__setup-screen.png) |
+
 ---
 
 ## Features
